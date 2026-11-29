@@ -1,16 +1,12 @@
 package com.example.rynzodriver.ui.home
 
-// Senior explanation:
-// Driver dashboard state, location monitoring, vehicle selection, and home navigation.
-// Read top-down: imports provide dependencies, declarations define state/contracts, and the function body coordinates them.
-
-
-// Jetpack Compose imports: declarative UI containers, state, modifiers, colors, and widgets.
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,96 +34,75 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.rynzodriver.ui.theme.UberBlack
+import com.example.rynzodriver.ui.theme.UberBlue
+import com.example.rynzodriver.ui.theme.UberDarkGrey
+import com.example.rynzodriver.ui.theme.UberGreen
+import com.example.rynzodriver.ui.theme.UberInk
+import com.example.rynzodriver.ui.theme.UberLightGrey
+import com.example.rynzodriver.ui.theme.UberSurface
+import com.example.rynzodriver.ui.theme.UberWhite
 
-// Immutable configuration: `val` gives this value one read-only binding; the expression is resolved when execution reaches this line.
-private val HeaderBlue = Color(0xFF276EF1)
-// Immutable configuration: `val` gives this value one read-only binding; the expression is resolved when execution reaches this line.
-private val HeaderWhite = Color(0xFFFFFFFF)
-// Immutable configuration: `val` gives this value one read-only binding; the expression is resolved when execution reaches this line.
-private val HeaderBlack = Color(0xFF000000)
-// Immutable configuration: `val` gives this value one read-only binding; the expression is resolved when execution reaches this line.
-private val HeaderGray = Color(0xFF6B6B6B)
-// Immutable configuration: `val` gives this value one read-only binding; the expression is resolved when execution reaches this line.
-private val OnlineGreen = Color(0xFF05A357)
-// Immutable configuration: `val` gives this value one read-only binding; the expression is resolved when execution reaches this line.
-private val OfflineGray = Color(0xFFBDBDBD)
-
-// Compose entry: recomposition invokes this function to describe the current UI state.
 @Composable
-// Function `TopSection`: normal synchronous execution is used unless the body starts a coroutine itself.
 fun TopSection(
     viewModel: HomeViewModel,
     appName: String = "Rynzo",
     userName: String = "Driver",
     currentLocation: String = "Lat: --, Lon: --",
-    lastLocation: String = "Lat: --, Lon: --",
     onNotificationsClick: () -> Unit = {},
     onSelectVehicleClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-// Delegated property: `by` delegates reading/writing to the expression to the right. The delegate owns storage and observation semantics.
-// State bridge: `collectAsState()` observes the Flow and exposes its latest value as Compose state, so the UI recomposes on each emission.
     val uiState by viewModel.uiState.collectAsState()
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
     val isOnDuty = uiState.isOnDuty
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
     val isTripActive = uiState.isTripActive
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
-// Safe-call chain: `?.let` runs the block only when the receiver is non-null; inside the block `it` is the non-null value.
     val selectedVehicleName = viewModel.selectedVehicle?.let { vehicle ->
-// Safe search: `firstOrNull` returns the first matching item or null when no item satisfies the condition.
         listOfNotNull(vehicle.vehicleModel, vehicle.vehicleNumber).firstOrNull { it.isNotBlank() }
             ?: "Vehicle ${vehicle.id.take(4)}"
     }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = HeaderBlue,
-        shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+        color = UberBlue,
+        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             Row(
-// Compose modifier chain: layout flags are applied from left to right, producing the final size/padding/scroll behavior.
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = appName,
-                    color = HeaderWhite,
-                    fontSize = 20.sp,
+                    color = UberWhite,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-// Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
-                            .background(HeaderWhite.copy(alpha = 0.16f))
+                            .background(UberWhite.copy(alpha = 0.16f))
                             .clickable(onClick = onNotificationsClick),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Notifications,
                             contentDescription = "Notifications",
-                            tint = HeaderWhite,
+                            tint = UberWhite,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -135,13 +110,12 @@ fun TopSection(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .background(HeaderWhite, CircleShape),
+                            .background(UberWhite, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-// Elvis fallback: `?:` evaluates the left side; if it is null, Kotlin evaluates and returns the right-side value.
                             text = userName.trim().firstOrNull()?.uppercase() ?: "D",
-                            color = HeaderBlue,
+                            color = UberBlue,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -152,17 +126,16 @@ fun TopSection(
             Spacer(Modifier.height(18.dp))
 
             Text(
-                text = "Hello,",
-// Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
-                color = HeaderWhite.copy(alpha = 0.72f),
+                text = "Good day,",
+                color = UberWhite.copy(alpha = 0.78f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = userName,
-                color = HeaderWhite,
-                fontSize = 22.sp,
+                color = UberWhite,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -171,10 +144,9 @@ fun TopSection(
             Spacer(Modifier.height(16.dp))
 
             Surface(
-// Compose modifier chain: layout flags are applied from left to right, producing the final size/padding/scroll behavior.
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = HeaderWhite
+                color = UberWhite
             ) {
                 Row(
                     modifier = Modifier
@@ -190,24 +162,23 @@ fun TopSection(
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
-                                .background(if (isOnDuty) OnlineGreen else OfflineGray, CircleShape)
+                                .background(if (isOnDuty) UberGreen else UberLightGrey, CircleShape)
                         )
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = if (isOnDuty) "You're online" else "You're offline",
-                                color = HeaderBlack,
-                                fontSize = 14.sp,
+                                color = UberInk,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = if (isOnDuty) "Receiving trip requests" else "Go online to get trips",
-                                color = HeaderGray,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
+                                text = if (isOnDuty) "Receiving trip requests" else "Go online to receive trips",
+                                color = UberDarkGrey,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -221,33 +192,36 @@ fun TopSection(
                         enabled = !isTripActive,
                         onCheckedChange = { viewModel.setOnDuty(it) },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = HeaderWhite,
-                            checkedTrackColor = HeaderBlack,
-                            checkedBorderColor = HeaderBlack,
-                            uncheckedThumbColor = HeaderWhite,
-                            uncheckedTrackColor = OfflineGray,
-                            uncheckedBorderColor = OfflineGray
+                            checkedThumbColor = UberWhite,
+                            checkedTrackColor = UberBlack,
+                            checkedBorderColor = UberBlack,
+                            uncheckedThumbColor = UberWhite,
+                            uncheckedTrackColor = UberLightGrey,
+                            uncheckedBorderColor = UberLightGrey
                         )
                     )
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             OutlinedButton(
                 onClick = onSelectVehicleClick,
                 enabled = !isTripActive,
-// Compose modifier chain: layout flags are applied from left to right, producing the final size/padding/scroll behavior.
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = HeaderWhite,
-                    contentColor = HeaderBlue
+                    containerColor = UberWhite,
+                    contentColor = UberInk,
+                    disabledContainerColor = UberWhite.copy(alpha = 0.92f),
+                    disabledContentColor = UberDarkGrey
                 ),
-                border = androidx.compose.foundation.BorderStroke(1.dp, HeaderWhite)
+                border = BorderStroke(0.dp, UberWhite)
             ) {
                 Row(
-// Compose modifier chain: layout flags are applied from left to right, producing the final size/padding/scroll behavior.
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -259,13 +233,18 @@ fun TopSection(
                         Icon(
                             imageVector = Icons.Default.DirectionsCar,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (isTripActive) UberDarkGrey else UberBlue,
+                            modifier = Modifier.size(19.dp)
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text(
-// Elvis fallback: `?:` evaluates the left side; if it is null, Kotlin evaluates and returns the right-side value.
-                            text = if (isTripActive) "${selectedVehicleName ?: "Vehicle"} · On trip" else selectedVehicleName ?: "Select vehicle",
-                            fontSize = 13.sp,
+                            text = if (isTripActive) {
+                                "${selectedVehicleName ?: "Vehicle"} · On trip"
+                            } else {
+                                selectedVehicleName ?: "Select vehicle"
+                            },
+                            color = UberInk,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -273,36 +252,42 @@ fun TopSection(
                     }
 
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (isTripActive) "Locked" else "Change",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+
+                    Surface(
+                        color = if (isTripActive) UberSurface else UberBlue.copy(alpha = 0.1f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = if (isTripActive) "Locked" else "Change",
+                            color = if (isTripActive) UberDarkGrey else UberBlue,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
-// `if` guard: the following block executes only while `isOnDuty` evaluates to `true`; a false result skips it.
             if (isOnDuty) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-// Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
-                        .background(HeaderWhite.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .background(UberWhite.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.LocationOn,
                         contentDescription = null,
-                        tint = HeaderWhite,
-                        modifier = Modifier.size(18.dp)
+                        tint = UberWhite,
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "$currentLocation",
-                        color = HeaderWhite,
-                        fontSize = 11.sp,
+                        text = currentLocation,
+                        color = UberWhite,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
