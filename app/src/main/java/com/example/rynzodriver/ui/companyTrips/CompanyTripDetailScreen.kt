@@ -54,16 +54,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rynzodriver.data.api.ApiService
 import com.example.rynzodriver.data.dto.company.CompanyRunStartRequest
-import com.example.rynzodriver.ui.theme.UberBlack
-import com.example.rynzodriver.ui.theme.UberBlue
-import com.example.rynzodriver.ui.theme.UberDarkGrey
-import com.example.rynzodriver.ui.theme.UberDivider
-import com.example.rynzodriver.ui.theme.UberGreen
-import com.example.rynzodriver.ui.theme.UberGrey
-import com.example.rynzodriver.ui.theme.UberInk
-import com.example.rynzodriver.ui.theme.UberRed
-import com.example.rynzodriver.ui.theme.UberSurface
-import com.example.rynzodriver.ui.theme.UberWhite
+import com.example.rynzodriver.data.location.LocationTrackingState
+import com.example.rynzodriver.util.AnimatedDriverMarker
 import com.example.rynzodriver.util.DEFAULT_MAP_CENTER
 import com.example.rynzodriver.util.buildMapRoute
 import com.example.rynzodriver.util.uberLightMapStyle
@@ -168,6 +160,7 @@ fun CompanyTripDetailScreen(
         position = CameraPosition.fromLatLngZoom(points.firstOrNull() ?: DEFAULT_MAP_CENTER, 12f)
     }
     var mapReady by remember { mutableStateOf(false) }
+    val locationState by LocationTrackingState.state.collectAsState()
 
     BoxWithConstraints(
         modifier = Modifier
@@ -212,6 +205,13 @@ fun CompanyTripDetailScreen(
                             else -> BitmapDescriptorFactory.HUE_AZURE
                         }
                     )
+                )
+            }
+
+            if (locationState.hasLocation) {
+                AnimatedDriverMarker(
+                    position = locationState.currentLatLng,
+                    heading = locationState.heading
                 )
             }
         }

@@ -56,6 +56,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.rynzodriver.domain.model.trips.Stop
 import com.example.rynzodriver.domain.model.trips.StopType
 import com.example.rynzodriver.domain.model.trips.TripDetail
+import com.example.rynzodriver.data.location.LocationTrackingState
 import com.example.rynzodriver.ui.theme.UberBlack
 import com.example.rynzodriver.ui.theme.UberBlue
 import com.example.rynzodriver.ui.theme.UberDarkGrey
@@ -63,6 +64,7 @@ import com.example.rynzodriver.ui.theme.UberDivider
 import com.example.rynzodriver.ui.theme.UberInk
 import com.example.rynzodriver.ui.theme.UberSurface
 import com.example.rynzodriver.ui.theme.UberWhite
+import com.example.rynzodriver.util.AnimatedDriverMarker
 import com.example.rynzodriver.util.DEFAULT_MAP_CENTER
 import com.example.rynzodriver.util.uberLightMapStyle
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -190,6 +192,7 @@ private fun TripContent(
         position = CameraPosition.fromLatLngZoom(points.firstOrNull() ?: DEFAULT_MAP_CENTER, 13f)
     }
     var mapLoaded by remember { mutableStateOf(false) }
+    val locationState by LocationTrackingState.state.collectAsState()
 
     LaunchedEffect(mapLoaded, points) {
         if (!mapLoaded || points.isEmpty()) return@LaunchedEffect
@@ -238,6 +241,13 @@ private fun TripContent(
                     title = stop.locationName,
                     snippet = if (stop.type == StopType.PICKUP) "Pickup" else "Drop-off",
                     icon = BitmapDescriptorFactory.defaultMarker(markerColor)
+                )
+            }
+
+            if (locationState.hasLocation) {
+                AnimatedDriverMarker(
+                    position = locationState.currentLatLng,
+                    heading = locationState.heading
                 )
             }
         }

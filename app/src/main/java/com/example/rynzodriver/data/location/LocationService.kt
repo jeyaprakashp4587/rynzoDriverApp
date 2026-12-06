@@ -145,7 +145,11 @@ class LocationService : Service() {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
                 val long = location.longitude
-                LocationTrackingState.updateLocation(lat, long)
+                LocationTrackingState.updateLocation(
+                    lat = lat,
+                    lon = long,
+                    heading = location.bearing
+                )
 
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
