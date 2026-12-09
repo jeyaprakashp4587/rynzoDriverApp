@@ -101,7 +101,7 @@ fun LoginScreen(
                 value = mobile,
                 onValueChange = { mobile = it },
                 label = "Mobile number",
-                keyboardType = KeyboardType.Phone
+                // keyboardType = KeyboardType
             )
 
             Spacer(modifier = Modifier.height(14.dp))

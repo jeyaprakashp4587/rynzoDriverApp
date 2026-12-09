@@ -92,7 +92,11 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(uiState.isOnDuty, uiState.selectedVehicleId) {
+    LaunchedEffect(
+        uiState.isOnDuty,
+        uiState.selectedVehicleId,
+        uiState.activeTripId
+    ) {
         if (uiState.isOnDuty) {
             val selectedVehicleId = uiState.selectedVehicleId
             if (selectedVehicleId.isNullOrBlank()) {
@@ -116,7 +120,7 @@ fun HomeScreen(
                 context.requestLocationSettingsResolution(locationSettingsLauncher)
                 return@LaunchedEffect
             }
-            startLocationTracking(context, selectedVehicleId)
+            startLocationTracking(context, selectedVehicleId, uiState.activeTripId)
         } else {
             stopLocationTracking(context)
         }
@@ -295,10 +299,11 @@ fun HomeScreen(
     }
 }
 
-private fun startLocationTracking(context: Context, vehicleId: String) {
+private fun startLocationTracking(context: Context, vehicleId: String, tripId: String? = null) {
     val intent = Intent(context, LocationService::class.java)
     intent.action = LocationService.ACTION_START
     intent.putExtra(LocationService.EXTRA_VEHICLE_ID, vehicleId)
+    tripId?.let { intent.putExtra(LocationService.EXTRA_TRIP_ID, it) }
     context.startService(intent)
 }
 

@@ -419,6 +419,9 @@ class HomeViewModel @Inject constructor(
                 companyTripsError = null
             )
         }
+        viewModelScope.launch {
+            dataStoreManager.saveActiveVehicle(vehicle.id)
+        }
         fetchCompanyTripsForVehicle(vehicle.id)
     }
 

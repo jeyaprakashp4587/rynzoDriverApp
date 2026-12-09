@@ -44,6 +44,9 @@ class TripRequestsViewModel @Inject constructor(
     private val acceptTripRequestUseCase: AcceptTripRequestUseCase,
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+    private val dataStoreManager: com.example.rynzodriver.data.local.DataStoreManager,
+// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
     private val toastService: ToastService
 ) : ViewModel() {
 
@@ -133,6 +136,7 @@ class TripRequestsViewModel @Inject constructor(
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
             val result = acceptTripRequestUseCase(tripId)
             result.onSuccess { message ->
+                dataStoreManager.saveActiveTrip(tripId = tripId)
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
                 val toastMessage = message.ifBlank { "Trip request accepted successfully" }

@@ -52,6 +52,12 @@ class DataStoreManager @Inject constructor(@ApplicationContext private val conte
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
         val USER_ROLE = stringPreferencesKey("user_role")
+// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+        val ACTIVE_TRIP_ID = stringPreferencesKey("active_trip_id")
+// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+        val ACTIVE_VEHICLE_ID = stringPreferencesKey("active_vehicle_id")
 
 // Function `hasValidSession`: normal synchronous execution is used unless the body starts a coroutine itself.
         fun hasValidSession(accessToken: String?, userId: String?): Boolean {
@@ -95,6 +101,15 @@ class DataStoreManager @Inject constructor(@ApplicationContext private val conte
 // Asynchronous stream: `Flow` represents a sequence of values delivered over time rather than one immediate result.
     val userId: Flow<String?> = context.dataStore.data.map { it[USER_ID] }
 
+// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+// Asynchronous stream: `Flow` represents a sequence of values delivered over time rather than one immediate result.
+    val activeTripId: Flow<String?> = context.dataStore.data.map { it[ACTIVE_TRIP_ID] }
+// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+// Asynchronous stream: `Flow` represents a sequence of values delivered over time rather than one immediate result.
+    val activeVehicleId: Flow<String?> = context.dataStore.data.map { it[ACTIVE_VEHICLE_ID] }
+
 // Function `updateAccessToken`: `suspend` means it may pause without blocking the thread and must be called from a coroutine or another suspend function.
     suspend fun updateAccessToken(newAccessToken: String) {
         context.dataStore.edit { preferences ->
@@ -121,5 +136,23 @@ class DataStoreManager @Inject constructor(@ApplicationContext private val conte
 // Function `clearAll`: `suspend` means it may pause without blocking the thread and must be called from a coroutine or another suspend function.
     suspend fun clearAll() {
         context.dataStore.edit { it.clear() }
+    }
+
+// Function `saveActiveTrip`: `suspend` means it may pause without blocking the thread and must be called from a coroutine or another suspend function.
+    suspend fun saveActiveTrip(tripId: String?, vehicleId: String? = null) {
+        context.dataStore.edit { preferences ->
+            if (tripId.isNullOrBlank()) preferences.remove(ACTIVE_TRIP_ID)
+            else preferences[ACTIVE_TRIP_ID] = tripId
+
+            if (!vehicleId.isNullOrBlank()) preferences[ACTIVE_VEHICLE_ID] = vehicleId
+        }
+    }
+
+// Function `saveActiveVehicle`: `suspend` means it may pause without blocking the thread and must be called from a coroutine or another suspend function.
+    suspend fun saveActiveVehicle(vehicleId: String?) {
+        context.dataStore.edit { preferences ->
+            if (vehicleId.isNullOrBlank()) preferences.remove(ACTIVE_VEHICLE_ID)
+            else preferences[ACTIVE_VEHICLE_ID] = vehicleId
+        }
     }
 }

@@ -53,6 +53,7 @@ class LocationService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 // Mutable property: `var` permits reassignment. Any observer is responsible for reacting if this value changes.
     private var activeVehicleId: String? = null
+    private var activeTripId: String? = null
 
 // Constructor injection: Hilt supplies dependencies when it constructs this declaration.
     @Inject
@@ -87,6 +88,23 @@ class LocationService : Service() {
         super.onCreate()
         createNotificationChannel()
         observeWebSocketMessages()
+
+        dataStoreManager.activeTripId
+            .onEach { tripId ->
+                activeTripId = tripId
+                tripId?.takeIf { it.isNotBlank() }?.let {
+                    if (webSocketRepository.connectionState.value is WebSocketState.Connected) {
+                        webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$it"}""")
+                    }
+                }
+            }
+            .launchIn(serviceScope)
+
+        dataStoreManager.activeVehicleId
+            .onEach { vehicleId ->
+                if (!vehicleId.isNullOrBlank()) activeVehicleId = vehicleId
+            }
+            .launchIn(serviceScope)
     }
 
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
@@ -105,7 +123,7 @@ class LocationService : Service() {
 // Function `start`: normal synchronous execution is used unless the body starts a coroutine itself; `private` limits access to this file/type scope.
     private fun start(startIntent: Intent?) {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin
         val vehicleId = startIntent?.getStringExtra(EXTRA_VEHICLE_ID)
 // Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
 // `if` guard: the following block executes only while `vehicleId.isNullOrBlank()` evaluates to `true`; a false result skips it.
@@ -118,7 +136,16 @@ class LocationService : Service() {
         }
 
         activeVehicleId = vehicleId
-        connectToWebSocket()
+
+// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin
+        val tripId = startIntent?.getStringExtra(EXTRA_TRIP_ID)
+// Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
+// `if` guard: the following block executes only while `tripId.isNullOrBlank()` evaluates to `true`; a false result skips it.
+// Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
+        if (!tripId.isNullOrBlank()) {
+            activeTripId = tripId
+        }
 
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
@@ -203,17 +230,12 @@ class LocationService : Service() {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
             val vehicleId = activeVehicleId
-// Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
-// `if` guard: the following block executes only while `!vehicleId.isNullOrBlank()` evaluates to `true`; a false result skips it.
-// Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
-            if (!vehicleId.isNullOrBlank()) {
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
-                val joinMessage = """{"type":"joinVehicle","vehicleId":"$vehicleId"}"""
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
-                val joined = webSocketRepository.sendMessage(joinMessage)
-                Log.d("LocationService", "Join vehicle room result: $joined -> $joinMessage")
+            val tripId = activeTripId
+
+            if (!vehicleId.isNullOrBlank() && !tripId.isNullOrBlank()) {
+                val joinMessage = """{"type":"joinTrip","tripId":"$tripId"}"""
+                webSocketRepository.sendMessage(joinMessage)
+                Log.d("LocationService", "Joined trip room: $joinMessage")
             }
         }
     }
@@ -255,9 +277,8 @@ class LocationService : Service() {
 // `if` guard: the following block executes only while `connected is WebSocketState.Connected` evaluates to `true`; a false result skips it.
                 if (connected is WebSocketState.Connected) {
                     webSocketRepository.sendMessage("""{"auth":{"token":"$newAccessToken"}}""")
-// Safe-call chain: `?.let` runs the block only when the receiver is non-null; inside the block `it` is the non-null value.
-                    activeVehicleId?.let { vId ->
-                        webSocketRepository.sendMessage("""{"type":"joinVehicle","vehicleId":"$vId"}""")
+                    activeTripId?.takeIf { it.isNotBlank()}?.let { tripId ->
+                        webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$tripId"}""")
                     }
                 }
             }.onFailure { e ->
@@ -300,6 +321,7 @@ class LocationService : Service() {
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
                 val locationData = LocationUpdateDto(
                     vehicleId = vehicleId,
+                    tripId = activeTripId,
                     lat = lat,
                     lon = long,
                     time = System.currentTimeMillis().toString()
@@ -327,6 +349,11 @@ class LocationService : Service() {
     private fun stop() {
         Log.d("LocationService", "Stopping location tracking")
         activeVehicleId = null
+        activeTripId = null
+        serviceScope.launch {
+            dataStoreManager.saveActiveTrip(null)
+            dataStoreManager.saveActiveVehicle(null)
+        }
         LocationTrackingState.reset()
         webSocketRepository.disconnect()
         stopForeground(true)
@@ -363,6 +390,7 @@ class LocationService : Service() {
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
         const val EXTRA_VEHICLE_ID = "extra_vehicle_id"
+        const val EXTRA_TRIP_ID = "extra_trip_id"
         private const val CHANNEL_ID = "location"
         private const val NOTIFICATION_ID = 1
     }

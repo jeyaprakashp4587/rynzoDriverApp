@@ -86,7 +86,8 @@ data class CompanyTripDetailUiState(
 
 @HiltViewModel
 class CompanyTripDetailViewModel @Inject constructor(
-    private val apiService: ApiService
+    private val apiService: ApiService,
+    private val dataStoreManager: com.example.rynzodriver.data.local.DataStoreManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CompanyTripDetailUiState())
@@ -112,6 +113,12 @@ class CompanyTripDetailViewModel @Inject constructor(
                 )
 
                 if (response.isSuccessful) {
+                    val data = response.body()?.data
+                    dataStoreManager.saveActiveTrip(
+                        tripId = data?.tripId ?: routeId,
+                        vehicleId = data?.vehicleId ?: vehicleId
+                    )
+
                     _uiState.update {
                         it.copy(
                             isStarting = false,
