@@ -131,7 +131,10 @@ class HomeViewModel @Inject constructor(
 // Atomic state update: `update` reads the latest state and replaces it with the value returned by the lambda.
                             _uiState.update {
 // Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
-                                it.copy(navigationEvent = HomeNavigationEvent.NavigateToCompanyTrip(companyTripUiModel))
+                                it.copy(
+                                    navigationEvent = HomeNavigationEvent.NavigateToCompanyTrip(companyTripUiModel),
+                                    activeCompanyTrip = companyTripUiModel
+                                )
                             }
                         } else {
 // Atomic state update: `update` reads the latest state and replaces it with the value returned by the lambda.
@@ -152,7 +155,7 @@ class HomeViewModel @Inject constructor(
                                 isTripActive = false,
                                 activeTripId = null,
                                 activeTripType = null,
-                                companyTripsError = null
+                                activeCompanyTrip = null
                             )
                         }
                     }
@@ -170,7 +173,7 @@ class HomeViewModel @Inject constructor(
                 }
 // Failure recovery: this catch block receives the thrown exception and can update state, notify the UI, or rethrow.
             } catch (e: Exception) {
-// Atomic state update: `update` reads the latest state and replaces it with the value returned by the lambda.
+// Atomic state update: `update` reads the latest state and replaces the value with the result of the lambda.
                 _uiState.update {
 // Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
                     it.copy(
@@ -196,7 +199,7 @@ class HomeViewModel @Inject constructor(
 // `if` guard: the following block executes only while `userId.isNullOrBlank()` evaluates to `true`; a false result skips it.
 // Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
             if (userId.isNullOrBlank()) {
-// Atomic state update: `update` reads the latest state and replaces it with the value returned by the lambda.
+// Atomic state update: `update` reads the latest state and replaces the value with the result of the lambda.
                 _uiState.update {
 // Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
                     it.copy(
@@ -297,7 +300,7 @@ class HomeViewModel @Inject constructor(
 // `if` guard: the following block executes only while `userId.isNullOrBlank()` evaluates to `true`; a false result skips it.
 // Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
             if (userId.isNullOrBlank()) {
-// Atomic state update: `update` reads the latest state and replaces it with the value returned by the lambda.
+// Atomic state update: `update` reads the latest state and replaces the value with the result of the lambda.
                 _uiState.update {
 // Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
                     it.copy(
@@ -314,7 +317,7 @@ class HomeViewModel @Inject constructor(
 // `if` guard: the following block executes only while `vehicleId.isNullOrBlank()` evaluates to `true`; a false result skips it.
 // Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
             if (vehicleId.isNullOrBlank()) {
-// Atomic state update: `update` reads the latest state and replaces it with the value returned by the lambda.
+// Atomic state update: `update` reads the latest state and replaces the value with the result of the lambda.
                 _uiState.update {
 // Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
                     it.copy(
@@ -341,7 +344,7 @@ class HomeViewModel @Inject constructor(
 // `if` guard: the following block executes only while `response.isSuccessful` evaluates to `true`; a false result skips it.
                 if (response.isSuccessful) {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin;
 // Collection transformation: `map` returns a new list with one transformed result per item; `mapIndexed` also supplies each index.
                     val trips = response.body()?.data.orEmpty().map { it.toUiModel() }
 // Atomic state update: `update` reads the latest state and replaces it with the value returned by the lambda.
@@ -398,7 +401,7 @@ class HomeViewModel @Inject constructor(
     fun selectVehicle(vehicle: DriverVehicleDto) {
 // `if` guard: the following block executes only while `_uiState.value.isTripActive` evaluates to `true`; a false result skips it.
         if (_uiState.value.isTripActive) {
-// Atomic state update: `update` reads the latest state and replaces it with the value returned by the lambda.
+// Atomic state update: `update` reads the latest state and replaces the value with the result of the lambda.
             _uiState.update {
 // Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
                 it.copy(
@@ -410,7 +413,7 @@ class HomeViewModel @Inject constructor(
             return
         }
 
-// Atomic state update: `update` reads the latest state and replaces it with the value returned by the lambda.
+// Atomic state update: `update` reads the latest state and replaces the value with the result of the lambda.
         _uiState.update {
 // Immutable update: `copy` creates a new data-class instance while replacing only the named properties.
             it.copy(
@@ -482,6 +485,9 @@ data class HomeUiState(
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
     val activeTripType: String? = null,
+// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+    val activeCompanyTrip: CompanyTripUiModel? = null,
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
     val navigationEvent: HomeNavigationEvent? = null,

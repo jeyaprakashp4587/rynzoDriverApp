@@ -33,9 +33,9 @@ sealed class Screen(val route: String) {
         fun createRoute(tripId: String) = "trip_detail/$tripId"
     }
 // Singleton object: `CompanyTripDetail` has one process-wide instance; initialization occurs the first time it is accessed.
-    object CompanyTripDetail : Screen("company_trip_detail/{routeId}/{vehicleId}/{driverId}/{title}/{vehicleLabel}/{stops}") {
+    object CompanyTripDetail : Screen("company_trip_detail/{routeId}/{vehicleId}/{driverId}/{title}/{vehicleLabel}/{stops}/{tripId}/{isActive}") {
 // Function `createRoute`: normal synchronous execution is used unless the body starts a coroutine itself.
-        fun createRoute(trip: CompanyTripUiModel): String {
+        fun createRoute(trip: CompanyTripUiModel, tripId: String = "none", isActive: Boolean = false): String {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
             val title = Uri.encode(trip.title.ifBlank { "Company trip" })
@@ -48,8 +48,11 @@ sealed class Screen(val route: String) {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
             val safeDriverId = if (trip.driverId.isBlank()) "none" else trip.driverId
+// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+            val safeTripId = tripId.ifBlank { "none" }
 // `return` control: execution leaves this function immediately; a labeled return can leave a lambda instead.
-            return "company_trip_detail/${trip.routeId}/${trip.vehicleId}/$safeDriverId/$title/$vehicleLabel/$stops"
+            return "company_trip_detail/${trip.routeId}/${trip.vehicleId}/$safeDriverId/$title/$vehicleLabel/$stops/$safeTripId/$isActive"
         }
 
 // Function `createRoute`: normal synchronous execution is used unless the body starts a coroutine itself.
@@ -59,7 +62,9 @@ sealed class Screen(val route: String) {
             driverId: String = "none",
             title: String = "Company trip",
             vehicleLabel: String = "Vehicle",
-            stops: List<String> = emptyList()
+            stops: List<String> = emptyList(),
+            tripId: String = "none",
+            isActive: Boolean = false
         ): String {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
@@ -73,8 +78,11 @@ sealed class Screen(val route: String) {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
             val encodedStops = Uri.encode(stops.joinToString("||"))
+// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
+// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
+            val safeTripId = tripId.ifBlank { "none" }
 // `return` control: execution leaves this function immediately; a labeled return can leave a lambda instead.
-            return "company_trip_detail/$routeId/$vehicleId/$safeDriverId/$encodedTitle/$encodedVehicleLabel/$encodedStops"
+            return "company_trip_detail/$routeId/$vehicleId/$safeDriverId/$encodedTitle/$encodedVehicleLabel/$encodedStops/$safeTripId/$isActive"
         }
     }
 }

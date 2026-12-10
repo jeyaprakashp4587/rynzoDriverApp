@@ -81,7 +81,13 @@ fun HomeScreen(
         uiState.navigationEvent?.let { event ->
             when (event) {
                 is HomeNavigationEvent.NavigateToCompanyTrip -> {
-                    navController.navigate(Screen.CompanyTripDetail.createRoute(event.trip))
+                    navController.navigate(
+                        Screen.CompanyTripDetail.createRoute(
+                            trip = event.trip,
+                            tripId = uiState.activeTripId ?: event.trip.id,
+                            isActive = true
+                        )
+                    )
                     viewModel.consumeNavigationEvent()
                 }
                 is HomeNavigationEvent.NavigateToGenericTrip -> {
@@ -126,174 +132,226 @@ fun HomeScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(UberGrey)
-            .verticalScroll(rememberScrollState())
-    ) {
-        TopSection(
-            viewModel = viewModel,
-            currentLocation = locationState.currentLocation,
-            userName = "John Doe",
-            onSelectVehicleClick = {
-                if (uiState.isTripActive) return@TopSection
-                viewModel.fetchDriverVehicles()
-                viewModel.openVehicleSheet()
-            }
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        RequestedTripsSection(
-            modifier = Modifier.fillMaxWidth(),
-            onViewClick = { trip ->
-                navController.navigate(Screen.TripDetail.createRoute(trip.id))
-            }
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        CompanyTripsSection(
-            trips = uiState.companyTrips,
-            isLoading = uiState.isCompanyTripsLoading,
-            error = uiState.companyTripsError,
-            modifier = Modifier.fillMaxWidth(),
-            onViewClick = { trip ->
-                navController.navigate(Screen.CompanyTripDetail.createRoute(trip))
-            }
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-    }
-
-    if (uiState.isVehicleSheetOpen) {
-        ModalBottomSheet(
-            onDismissRequest = { viewModel.dismissVehicleSheet() },
-            sheetState = bottomSheetState,
-            containerColor = UberWhite,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(UberGrey)
+                .verticalScroll(rememberScrollState())
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+            TopSection(
+                viewModel = viewModel,
+                currentLocation = locationState.currentLocation,
+                userName = "John Doe",
+                onSelectVehicleClick = {
+                    if (uiState.isTripActive) return@TopSection
+                    viewModel.fetchDriverVehicles()
+                    viewModel.openVehicleSheet()
+                }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            RequestedTripsSection(
+                modifier = Modifier.fillMaxWidth(),
+                onViewClick = { trip ->
+                    navController.navigate(Screen.TripDetail.createRoute(trip.id))
+                }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            CompanyTripsSection(
+                trips = uiState.companyTrips,
+                isLoading = uiState.isCompanyTripsLoading,
+                error = uiState.companyTripsError,
+                modifier = Modifier.fillMaxWidth(),
+                onViewClick = { trip ->
+                    navController.navigate(Screen.CompanyTripDetail.createRoute(trip))
+                }
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+
+        if (uiState.isVehicleSheetOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { viewModel.dismissVehicleSheet() },
+                sheetState = bottomSheetState,
+                containerColor = UberWhite,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
             ) {
-                Text(
-                    text = "Select vehicle",
-                    color = UberInk,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Choose the vehicle for your shift",
-                    color = UberDarkGrey,
-                    fontSize = 13.sp
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "Select vehicle",
+                        color = UberInk,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Choose the vehicle for your shift",
+                        color = UberDarkGrey,
+                        fontSize = 13.sp
+                    )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                if (uiState.vehicles.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No vehicles assigned to this driver",
-                            color = UberDarkGrey,
-                            fontSize = 14.sp
-                        )
-                    }
-                } else {
-                    uiState.vehicles.forEach { vehicle ->
-                        val isSelected = uiState.selectedVehicleId == vehicle.id
-                        val vehicleLabel = listOfNotNull(
-                            vehicle.vehicleModel,
-                            vehicle.vehicleNumber
-                        ).firstOrNull { it.isNotBlank() }
-                            ?: "Vehicle ${vehicle.id.take(4)}"
-
-                        Surface(
+                    if (uiState.vehicles.isEmpty()) {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 5.dp)
-                                .clickable(enabled = !uiState.isTripActive) {
-                                    viewModel.selectVehicle(vehicle)
-                                },
-                            color = if (isSelected) UberBlue.copy(alpha = 0.08f) else UberWhite,
-                            border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) UberBlue else UberDivider
-                            ),
-                            shape = RoundedCornerShape(12.dp)
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
+                            Text(
+                                text = "No vehicles assigned to this driver",
+                                color = UberDarkGrey,
+                                fontSize = 14.sp
+                            )
+                        }
+                    } else {
+                        uiState.vehicles.forEach { vehicle ->
+                            val isSelected = uiState.selectedVehicleId == vehicle.id
+                            val vehicleLabel = listOfNotNull(
+                                vehicle.vehicleModel,
+                                vehicle.vehicleNumber
+                            ).firstOrNull { it.isNotBlank() }
+                                ?: "Vehicle ${vehicle.id.take(4)}"
+
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(vertical = 5.dp)
+                                    .clickable(enabled = !uiState.isTripActive) {
+                                        viewModel.selectVehicle(vehicle)
+                                    },
+                                color = if (isSelected) UberBlue.copy(alpha = 0.08f) else UberWhite,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) UberBlue else UberDivider
+                                ),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .background(
-                                                color = if (isSelected) UberBlue.copy(alpha = 0.14f) else UberSurface,
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.DirectionsCar,
-                                            contentDescription = null,
-                                            tint = if (isSelected) UberBlue else UberInk,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column {
-                                        Text(
-                                            text = vehicleLabel,
-                                            color = UberInk,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        vehicle.vehicleNumber?.takeIf { it.isNotBlank() && it != vehicleLabel }?.let { number ->
-                                            Spacer(Modifier.height(2.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .background(
+                                                    color = if (isSelected) UberBlue.copy(alpha = 0.14f) else UberSurface,
+                                                    shape = CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.DirectionsCar,
+                                                contentDescription = null,
+                                                tint = if (isSelected) UberBlue else UberInk,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column {
                                             Text(
-                                                text = number,
-                                                color = UberDarkGrey,
-                                                fontSize = 12.sp,
+                                                text = vehicleLabel,
+                                                color = UberInk,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            vehicle.vehicleNumber?.takeIf { it.isNotBlank() && it != vehicleLabel }?.let { number ->
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = number,
+                                                    color = UberDarkGrey,
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
-                                }
 
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = "Selected",
-                                        tint = UberBlue,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = "Selected",
+                                            tint = UberBlue,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
+                }
+            }
+        }
+
+        uiState.activeCompanyTrip?.let { activeTrip ->
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 92.dp, start = 16.dp)
+                    .clickable {
+                        navController.navigate(
+                            Screen.CompanyTripDetail.createRoute(
+                                trip = activeTrip,
+                                tripId = uiState.activeTripId ?: activeTrip.id,
+                                isActive = true
+                            )
+                        )
+                    },
+                shape = RoundedCornerShape(16.dp),
+                color = UberInk,
+                shadowElevation = 16.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(UberBlue, CircleShape)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.width(170.dp)) {
+                        Text(
+                            text = "TRIP IN PROGRESS",
+                            color = UberWhite,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = activeTrip.title.ifBlank { "Company trip" },
+                            color = UberWhite,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }

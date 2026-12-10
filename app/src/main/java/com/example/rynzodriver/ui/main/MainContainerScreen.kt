@@ -134,7 +134,15 @@ fun MainContainerScreen() {
                     },
                     navArgument("title") { type = NavType.StringType },
                     navArgument("vehicleLabel") { type = NavType.StringType },
-                    navArgument("stops") { type = NavType.StringType }
+                    navArgument("stops") { type = NavType.StringType },
+                    navArgument("tripId") {
+                        type = NavType.StringType
+                        defaultValue = "none"
+                    },
+                    navArgument("isActive") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    }
                 )
             ) { backStackEntry ->
                 val routeId = backStackEntry.arguments?.getString("routeId") ?: return@composable
@@ -144,6 +152,8 @@ fun MainContainerScreen() {
                 val vehicleLabel = Uri.decode(backStackEntry.arguments?.getString("vehicleLabel") ?: "Vehicle")
                 val stopsRaw = Uri.decode(backStackEntry.arguments?.getString("stops") ?: "")
                 val stops = if (stopsRaw.isBlank()) emptyList() else stopsRaw.split("||").filter { it.isNotBlank() }
+                val tripId = backStackEntry.arguments?.getString("tripId")?.takeUnless { it == "none" }
+                val isActive = backStackEntry.arguments?.getBoolean("isActive") ?: false
 
                 CompanyTripDetailScreen(
                     routeId = routeId,
@@ -152,6 +162,8 @@ fun MainContainerScreen() {
                     title = title,
                     vehicleLabel = vehicleLabel,
                     stops = stops,
+                    tripId = tripId,
+                    isActiveTrip = isActive,
                     onBack = { navController.popBackStack() }
                 )
             }

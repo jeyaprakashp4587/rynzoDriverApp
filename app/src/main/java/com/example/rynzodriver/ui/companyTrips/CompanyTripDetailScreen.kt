@@ -1,5 +1,17 @@
 package com.example.rynzodriver.ui.companyTrips
 
+import android.content.Context
+import android.content.Intent
+import com.example.rynzodriver.ui.theme.UberBlack
+import com.example.rynzodriver.ui.theme.UberBlue
+import com.example.rynzodriver.ui.theme.UberDarkGrey
+import com.example.rynzodriver.ui.theme.UberDivider
+import com.example.rynzodriver.ui.theme.UberGreen
+import com.example.rynzodriver.ui.theme.UberGrey
+import com.example.rynzodriver.ui.theme.UberInk
+import com.example.rynzodriver.ui.theme.UberRed
+import com.example.rynzodriver.ui.theme.UberSurface
+import com.example.rynzodriver.ui.theme.UberWhite
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +67,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rynzodriver.data.api.ApiService
 import com.example.rynzodriver.data.dto.company.CompanyRunStartRequest
+import com.example.rynzodriver.data.location.LocationService
 import com.example.rynzodriver.data.location.LocationTrackingState
 import com.example.rynzodriver.util.AnimatedDriverMarker
 import com.example.rynzodriver.util.DEFAULT_MAP_CENTER
@@ -80,6 +94,7 @@ import javax.inject.Inject
 
 data class CompanyTripDetailUiState(
     val isStarting: Boolean = false,
+    val startedTripId: String? = null,
     val successMessage: String? = null,
     val errorMessage: String? = null
 )
@@ -122,6 +137,7 @@ class CompanyTripDetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isStarting = false,
+                            startedTripId = data?.tripId,
                             successMessage = response.body()?.message ?: "Trip started successfully"
                         )
                     }
@@ -156,6 +172,8 @@ fun CompanyTripDetailScreen(
     title: String = "Company trip",
     vehicleLabel: String = "Vehicle",
     stops: List<String> = emptyList(),
+    tripId: String? = null,
+    isActiveTrip: Boolean = false,
     onBack: () -> Unit,
     viewModel: CompanyTripDetailViewModel = hiltViewModel()
 ) {
@@ -168,6 +186,21 @@ fun CompanyTripDetailScreen(
     }
     var mapReady by remember { mutableStateOf(false) }
     val locationState by LocationTrackingState.state.collectAsState()
+    val context = LocalContext.current
+
+    LaunchedEffect(isActiveTrip, tripId, uiState.startedTripId, vehicleId) {
+        val effectiveTripId = uiState.startedTripId ?: tripId
+        if ((isActiveTrip || !uiState.startedTripId.isNullOrBlank()) && !effectiveTripId.isNullOrBlank() && vehicleId.isNotBlank()) {
+            if (!LocationService.isRunning) {
+                val intent = Intent(context, LocationService::class.java).apply {
+                    action = LocationService.ACTION_START
+                    putExtra(LocationService.EXTRA_VEHICLE_ID, vehicleId)
+                    putExtra(LocationService.EXTRA_TRIP_ID, effectiveTripId)
+                }
+                context.startService(intent)
+            }
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -398,7 +431,7 @@ fun CompanyTripDetailScreen(
                 ) {
                     Button(
                         onClick = { viewModel.startCompanyRun(routeId, vehicleId) },
-                        enabled = !uiState.isStarting,
+                        enabled = !uiState.isStarting && !isActiveTrip,
                         shape = RoundedCornerShape(10.dp),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -419,7 +452,7 @@ fun CompanyTripDetailScreen(
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(
-                            text = if (uiState.isStarting) "Starting trip..." else "Start company trip",
+                            text = if (uiState.isStarting) "Starting trip..." else if (isActiveTrip) "Trip in progress" else "Start company trip",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 15.sp
                         )

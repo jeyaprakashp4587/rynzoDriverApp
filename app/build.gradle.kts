@@ -29,7 +29,7 @@ android {
         buildConfigField(
             "String",
             "LIVE_TRACKING_WS_URL",
-            "\"${project.findProperty("LIVE_TRACKING_WS_URL") ?: "ws://192.168.0.110:8080"}\""
+            "\"${project.findProperty("LIVE_TRACKING_WS_URL") ?: "ws://192.168.1.10:8080"}\""
         )
     }
 

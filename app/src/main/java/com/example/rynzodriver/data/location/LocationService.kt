@@ -54,6 +54,7 @@ class LocationService : Service() {
 // Mutable property: `var` permits reassignment. Any observer is responsible for reacting if this value changes.
     private var activeVehicleId: String? = null
     private var activeTripId: String? = null
+    private var trackingStarted = false
 
 // Constructor injection: Hilt supplies dependencies when it constructs this declaration.
     @Inject
@@ -146,6 +147,20 @@ class LocationService : Service() {
         if (!tripId.isNullOrBlank()) {
             activeTripId = tripId
         }
+
+        if (trackingStarted) {
+            activeVehicleId = vehicleId
+            val activeTrip = activeTripId
+            if (!activeTrip.isNullOrBlank() && webSocketRepository.connectionState.value is WebSocketState.Connected) {
+                webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$activeTrip"}""")
+            }
+            Log.d("LocationService", "Tracking already running; reused active vehicle and trip")
+            return
+        }
+
+        trackingStarted = true
+        isRunning = true
+        connectToWebSocket()
 
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
@@ -348,6 +363,8 @@ class LocationService : Service() {
 // Function `stop`: normal synchronous execution is used unless the body starts a coroutine itself; `private` limits access to this file/type scope.
     private fun stop() {
         Log.d("LocationService", "Stopping location tracking")
+        trackingStarted = false
+        isRunning = false
         activeVehicleId = null
         activeTripId = null
         serviceScope.launch {
@@ -387,6 +404,9 @@ class LocationService : Service() {
 
 // Companion: members here belong to the surrounding class and are callable without constructing an instance.
     companion object {
+        @Volatile
+        var isRunning: Boolean = false
+
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
         const val EXTRA_VEHICLE_ID = "extra_vehicle_id"

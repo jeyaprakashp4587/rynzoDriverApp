@@ -14,9 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Library imports: supporting types or annotations used by this declaration.
 // Mutable observable state: `MutableStateFlow` owns the latest value and emits updates to collectors.
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 // Data model: `LocationUiState` automatically provides `toString`, `copy`, equality, and hash behavior for these immutable constructor properties.
 data class LocationUiState(
