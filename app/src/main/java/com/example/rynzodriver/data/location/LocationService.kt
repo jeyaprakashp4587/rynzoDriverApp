@@ -36,11 +36,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 // Hilt integration: Android creates this component with a generated dependency graph.
@@ -55,6 +57,9 @@ class LocationService : Service() {
     private var activeVehicleId: String? = null
     private var activeTripId: String? = null
     private var trackingStarted = false
+    private var socketUrl: String? = null
+    private var socketAuthenticated = false
+    private var tripJoined = false
 
 // Constructor injection: Hilt supplies dependencies when it constructs this declaration.
     @Inject
@@ -229,6 +234,9 @@ class LocationService : Service() {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
             val wsUrl = "$liveBaseUrl/connect?token=$token"
+            socketUrl = wsUrl
+            socketAuthenticated = false
+            tripJoined = false
             Log.d("LocationService", "Connecting to live tracking WebSocket: $wsUrl")
             webSocketRepository.connect(wsUrl)
 
@@ -240,7 +248,7 @@ class LocationService : Service() {
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
             val authMessage = """{"auth":{"token":"$token"}}"""
-            webSocketRepository.sendMessage(authMessage)
+            socketAuthenticated = webSocketRepository.sendMessage(authMessage)
 
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
@@ -249,6 +257,7 @@ class LocationService : Service() {
 
             if (!vehicleId.isNullOrBlank() && !tripId.isNullOrBlank()) {
                 val joinMessage = """{"type":"joinTrip","tripId":"$tripId"}"""
+                Log.i("LocationService", "Sending join trip: $joinMessage")
                 webSocketRepository.sendMessage(joinMessage)
                 Log.d("LocationService", "Joined trip room: $joinMessage")
             }
@@ -260,7 +269,13 @@ class LocationService : Service() {
         webSocketRepository.incomingMessages
             .onEach { message ->
                 Log.d("LocationService", "WebSocket incoming message: $message")
-// `if` guard: the following block executes only while `message.contains("AUTH_TOKEN_EXPIRED") || message.contains("AUTHENTICATION_REQUIRED")` evaluates to `true`; a false result skips it.
+                if (message.contains("\"event\":\"tripJoined\"")) {
+                    tripJoined = true
+                    Log.i("LocationService", "Rust trip room joined")
+                }
+                if (message.contains("\"event\":\"tripLeft\"")) {
+                    tripJoined = false
+                }
                 if (message.contains("AUTH_TOKEN_EXPIRED") || message.contains("AUTHENTICATION_REQUIRED")) {
                     handleTokenExpirationAndReconnect()
                 }
@@ -292,7 +307,7 @@ class LocationService : Service() {
 // `if` guard: the following block executes only while `connected is WebSocketState.Connected` evaluates to `true`; a false result skips it.
                 if (connected is WebSocketState.Connected) {
                     webSocketRepository.sendMessage("""{"auth":{"token":"$newAccessToken"}}""")
-                    activeTripId?.takeIf { it.isNotBlank()}?.let { tripId ->
+                    activeTripId?.takeIf { it.isNotBlank() }?.let { tripId ->
                         webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$tripId"}""")
                     }
                 }
@@ -307,33 +322,18 @@ class LocationService : Service() {
 // Function `sendLocationViaWebSocket`: normal synchronous execution is used unless the body starts a coroutine itself; `private` limits access to this file/type scope.
     private fun sendLocationViaWebSocket(lat: Double, long: Double) {
         serviceScope.launch {
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// `try` boundary: execution continues normally for success; any thrown exception may be captured by a matching `catch`.
-// Exception boundary: operations here may throw; success continues normally and matching `catch` blocks handle failures.
             try {
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
                 val vehicleId = activeVehicleId
-// Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
-// `if` guard: the following block executes only while `vehicleId.isNullOrBlank()` evaluates to `true`; a false result skips it.
-// Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
                 if (vehicleId.isNullOrBlank()) {
                     Log.w("LocationService", "Skip socket send because vehicleId is missing")
-// `return` control: execution leaves this function immediately; a labeled return can leave a lambda instead.
-// Labeled return: `return@LaunchedEffect` exits only the supplied effect lambda, not the surrounding Composable function.
                     return@launch
                 }
 
-// `if` guard: the following block executes only while `webSocketRepository.connectionState.value !is WebSocketState.Connected` evaluates to `true`; a false result skips it.
-                if (webSocketRepository.connectionState.value !is WebSocketState.Connected) {
-                    Log.w("LocationService", "WebSocket not connected yet. Skipping location send for vehicleId=$vehicleId")
-// `return` control: execution leaves this function immediately; a labeled return can leave a lambda instead.
-// Labeled return: `return@LaunchedEffect` exits only the supplied effect lambda, not the surrounding Composable function.
+                if (!ensureSocketReadyAndJoined()) {
+                    Log.w("LocationService", "WebSocket or trip room not ready. Skipping location send for vehicleId=$vehicleId")
                     return@launch
                 }
 
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
                 val locationData = LocationUpdateDto(
                     vehicleId = vehicleId,
                     tripId = activeTripId,
@@ -341,21 +341,16 @@ class LocationService : Service() {
                     lon = long,
                     time = System.currentTimeMillis().toString()
                 )
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
                 val jsonMessage = gson.toJson(locationData)
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
                 val sent = webSocketRepository.sendMessage(jsonMessage)
-                Log.d("LocationService", "Sending location result: $sent -> $jsonMessage")
-// `if` guard: the following block executes only while `!sent` evaluates to `true`; a false result skips it.
+                Log.i("LocationService", "Sending location: sent=$sent payload=$jsonMessage")
                 if (!sent) {
-                    Log.w("LocationService", "Location socket send failed; connection may not be open yet")
+                    tripJoined = false
+                    Log.w("LocationService", "Location socket send failed; reconnecting")
+                    ensureSocketReady()
                 }
-// Failure recovery: this catch block receives the thrown exception and can update state, notify the UI, or rethrow.
             } catch (e: Exception) {
                 Log.e("LocationService", "Error sending location via WebSocket", e)
-                e.printStackTrace()
             }
         }
     }
@@ -413,5 +408,73 @@ class LocationService : Service() {
         const val EXTRA_TRIP_ID = "extra_trip_id"
         private const val CHANNEL_ID = "location"
         private const val NOTIFICATION_ID = 1
+    }
+
+    private suspend fun ensureSocketReady(): Boolean {
+        val tripId = activeTripId
+        if (tripId.isNullOrBlank()) return false
+
+        val token = dataStoreManager.accessToken.first()
+        if (token.isNullOrBlank()) return false
+
+        val liveBaseUrl = BuildConfig.LIVE_TRACKING_WS_URL.trimEnd('/')
+        val url = socketUrl ?: "$liveBaseUrl/connect?token=$token" 
+        socketUrl = url
+
+        if (webSocketRepository.connectionState.value !is WebSocketState.Connected) {
+            webSocketRepository.connect(url)
+        }
+
+        return withTimeoutOrNull(12_000) {
+            while (tripJoined.not()) {
+                val state = webSocketRepository.connectionState.value
+                if (state is WebSocketState.Connected) {
+                    if (!socketAuthenticated) {
+                        socketAuthenticated = webSocketRepository.sendMessage("""{"auth":{"token":"$token"}}""")
+                    }
+                    if (socketAuthenticated) {
+                        webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$tripId"}""")
+                    }
+                } else {
+                    webSocketRepository.connect(url)
+                }
+                delay(500)
+            }
+            true
+        } ?: false
+    }
+
+    private suspend fun ensureSocketReadyAndJoined(): Boolean {
+        val tripId = activeTripId
+        if (tripId.isNullOrBlank()) return false
+
+        val token = dataStoreManager.accessToken.first()
+        if (token.isNullOrBlank()) return false
+
+        val liveBaseUrl = BuildConfig.LIVE_TRACKING_WS_URL.trimEnd('/')
+        val url = socketUrl ?: "$liveBaseUrl/connect?token=$token"
+        socketUrl = url
+
+        repeat(30) {
+            val state = webSocketRepository.connectionState.value
+            if (state is WebSocketState.Connected && tripJoined) {
+                return true
+            }
+
+            if (state is WebSocketState.Connected) {
+                if (!socketAuthenticated) {
+                    socketAuthenticated = webSocketRepository.sendMessage("""{"auth":{"token":"$token"}}""")
+                }
+                if (socketAuthenticated) {
+                    webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$tripId"}""")
+                }
+            } else {
+                tripJoined = false
+                webSocketRepository.connect(url)
+            }
+            delay(500)
+        }
+
+        return false
     }
 }

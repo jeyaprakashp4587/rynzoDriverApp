@@ -129,15 +129,27 @@ class CompanyTripDetailViewModel @Inject constructor(
 
                 if (response.isSuccessful) {
                     val data = response.body()?.data
+                    val startedTripId = data?.tripId?.takeIf { it.isNotBlank() }
+
+                    if (startedTripId == null) {
+                        _uiState.update {
+                            it.copy(
+                                isStarting = false,
+                                errorMessage = "Trip started, but the server did not return tripId"
+                            )
+                        }
+                        return@launch
+                    }
+
                     dataStoreManager.saveActiveTrip(
-                        tripId = data?.tripId ?: routeId,
-                        vehicleId = data?.vehicleId ?: vehicleId
+                        tripId = startedTripId,
+                        vehicleId = data?.vehicleId?.takeIf { it.isNotBlank() } ?: vehicleId
                     )
 
                     _uiState.update {
                         it.copy(
                             isStarting = false,
-                            startedTripId = data?.tripId,
+                            startedTripId = startedTripId,
                             successMessage = response.body()?.message ?: "Trip started successfully"
                         )
                     }
