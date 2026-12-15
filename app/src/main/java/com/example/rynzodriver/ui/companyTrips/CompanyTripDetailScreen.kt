@@ -203,14 +203,12 @@ fun CompanyTripDetailScreen(
     LaunchedEffect(isActiveTrip, tripId, uiState.startedTripId, vehicleId) {
         val effectiveTripId = uiState.startedTripId ?: tripId
         if ((isActiveTrip || !uiState.startedTripId.isNullOrBlank()) && !effectiveTripId.isNullOrBlank() && vehicleId.isNotBlank()) {
-            if (!LocationService.isRunning) {
-                val intent = Intent(context, LocationService::class.java).apply {
-                    action = LocationService.ACTION_START
-                    putExtra(LocationService.EXTRA_VEHICLE_ID, vehicleId)
-                    putExtra(LocationService.EXTRA_TRIP_ID, effectiveTripId)
-                }
-                context.startService(intent)
+            val intent = Intent(context, LocationService::class.java).apply {
+                action = LocationService.ACTION_START
+                putExtra(LocationService.EXTRA_VEHICLE_ID, vehicleId)
+                putExtra(LocationService.EXTRA_TRIP_ID, effectiveTripId)
             }
+            context.startService(intent)
         }
     }
 
