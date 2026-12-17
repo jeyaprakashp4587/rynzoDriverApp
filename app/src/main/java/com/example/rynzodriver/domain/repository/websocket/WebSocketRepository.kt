@@ -25,7 +25,7 @@ interface WebSocketRepository {
     val incomingMessages: SharedFlow<String>
 
 // Function `connect`: normal synchronous execution is used unless the body starts a coroutine itself.
-    fun connect(url: String)
+    fun connect(url: String, token: String? = null)
 // Function `sendMessage`: normal synchronous execution is used unless the body starts a coroutine itself.
     fun sendMessage(message: String): Boolean
 // Function `disconnect`: normal synchronous execution is used unless the body starts a coroutine itself.

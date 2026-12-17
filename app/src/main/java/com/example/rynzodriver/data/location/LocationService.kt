@@ -28,6 +28,7 @@ import com.example.rynzodriver.domain.repository.auth.AuthRepository
 import com.example.rynzodriver.domain.repository.websocket.WebSocketRepository
 // Serialization imports: converting JSON or structured data to/from Kotlin objects.
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 // Hilt imports: dependency injection annotations and ViewModel integration.
 import dagger.hilt.android.AndroidEntryPoint
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
@@ -106,6 +107,15 @@ class LocationService : Service() {
                 if (state !is WebSocketState.Connected) {
                     socketAuthenticated = false
                     tripJoined = false
+                }
+                if (state is WebSocketState.Error) {
+                    Log.e(
+                        "LocationService",
+                        "WebSocket connection failed (HTTP ${state.responseCode ?: "no response"}): ${state.throwable.message}"
+                    )
+                    if (state.responseCode == 401 || state.responseCode == 403) {
+                        handleTokenExpirationAndReconnect()
+                    }
                 }
             }
             .launchIn(serviceScope)
@@ -250,24 +260,25 @@ class LocationService : Service() {
             val liveBaseUrl = BuildConfig.LIVE_TRACKING_WS_URL.trimEnd('/')
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
-            val wsUrl = "$liveBaseUrl/connect?token=$token"
+            val wsUrl = "$liveBaseUrl/connect"
             socketUrl = wsUrl
             socketAuthenticated = false
             tripJoined = false
-            Log.d("LocationService", "Connecting to live tracking WebSocket: $wsUrl")
-            webSocketRepository.connect(wsUrl)
+            Log.d("LocationService", "Connecting to live tracking WebSocket: $liveBaseUrl/connect")
+            webSocketRepository.connect(wsUrl, token)
 
             val connected = withTimeoutOrNull(10_000) {
                 webSocketRepository.connectionState.first { it is WebSocketState.Connected }
             }
             if (connected == null) {
                 Log.w("LocationService", "Timed out waiting for WebSocket Connected state")
+                if (webSocketRepository.connectionState.value is WebSocketState.Connecting) {
+                    webSocketRepository.disconnect()
+                }
                 return@launch
             }
             Log.d("LocationService", "WebSocket connected state reached: $connected")
 
-            val authMessage = """{"auth":{"token":"$token"}}"""
-            webSocketRepository.sendMessage(authMessage)
         }
     }
 
@@ -275,8 +286,12 @@ class LocationService : Service() {
     private fun observeWebSocketMessages() {
         webSocketRepository.incomingMessages
             .onEach { message ->
-                Log.d("LocationService", "WebSocket incoming message: $message")
-                if (message.contains("\"event\":\"connected\"")) {
+                val serverEvent = runCatching { JsonParser.parseString(message).asJsonObject }.getOrNull()
+                val event = serverEvent?.get("event")?.takeUnless { it.isJsonNull }?.asString
+                val errorCode = serverEvent?.getAsJsonObject("data")
+                    ?.get("code")?.takeUnless { it.isJsonNull }?.asString
+                Log.d("LocationService", "WebSocket incoming event: ${event ?: "unparsed"}")
+                if (event == "connected") {
                     socketAuthenticated = true
                     Log.i("LocationService", "Rust WebSocket authenticated")
                     val tripId = activeTripId
@@ -286,14 +301,14 @@ class LocationService : Service() {
                         webSocketRepository.sendMessage(joinMessage)
                     }
                 }
-                if (message.contains("\"event\":\"tripJoined\"")) {
+                if (event == "tripJoined") {
                     tripJoined = true
                     Log.i("LocationService", "Rust trip room joined")
                 }
-                if (message.contains("\"event\":\"tripLeft\"")) {
+                if (event == "tripLeft") {
                     tripJoined = false
                 }
-                if (message.contains("AUTH_TOKEN_EXPIRED") || message.contains("AUTHENTICATION_REQUIRED")) {
+                if (errorCode == "AUTH_TOKEN_EXPIRED" || errorCode == "AUTHENTICATION_REQUIRED") {
                     handleTokenExpirationAndReconnect()
                 }
             }
@@ -316,17 +331,18 @@ class LocationService : Service() {
                 val liveBaseUrl = BuildConfig.LIVE_TRACKING_WS_URL.trimEnd('/')
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
-                val wsUrl = "$liveBaseUrl/connect?token=$newAccessToken"
-                webSocketRepository.connect(wsUrl)
+                val wsUrl = "$liveBaseUrl/connect"
+                socketAuthenticated = false
+                tripJoined = false
+                webSocketRepository.connect(wsUrl, newAccessToken)
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
-                val connected = webSocketRepository.connectionState.first { it is WebSocketState.Connected }
+                val connected = withTimeoutOrNull(10_000) {
+                    webSocketRepository.connectionState.first { it is WebSocketState.Connected }
+                }
 // `if` guard: the following block executes only while `connected is WebSocketState.Connected` evaluates to `true`; a false result skips it.
                 if (connected is WebSocketState.Connected) {
-                    webSocketRepository.sendMessage("""{"auth":{"token":"$newAccessToken"}}""")
-                    activeTripId?.takeIf { it.isNotBlank() }?.let { tripId ->
-                        webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$tripId"}""")
-                    }
+                    Log.d("LocationService", "WebSocket transport reconnected after token refresh; waiting for server auth event")
                 }
             }.onFailure { e ->
                 Log.e("LocationService", "Failed to refresh token via Node.js: ${e.message}. Stopping tracking session.", e)
@@ -440,10 +456,9 @@ class LocationService : Service() {
         if (token.isNullOrBlank()) return false
 
         val liveBaseUrl = BuildConfig.LIVE_TRACKING_WS_URL.trimEnd('/')
-        val url = "$liveBaseUrl/connect?token=$token"
+        val url = "$liveBaseUrl/connect"
         socketUrl = url
 
-        var authSentThisAttempt = false
         repeat(24) {
             val state = webSocketRepository.connectionState.value
             val needsTripJoin = !tripId.isNullOrBlank()
@@ -452,23 +467,24 @@ class LocationService : Service() {
             }
 
             if (state is WebSocketState.Connected) {
-                if (!socketAuthenticated && !authSentThisAttempt) {
-                    webSocketRepository.sendMessage("""{"auth":{"token":"$token"}}""")
-                    authSentThisAttempt = true
-                } else if (socketAuthenticated && needsTripJoin && !tripJoined) {
-                    webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$tripId"}""")
+                if (socketAuthenticated && needsTripJoin && !tripJoined) {
+                    val sent = webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$tripId"}""")
+                    if (!sent) Log.w("LocationService", "Trip join send failed; will retry")
                 }
             } else {
                 socketAuthenticated = false
                 tripJoined = false
-                authSentThisAttempt = false
                 if (state !is WebSocketState.Connecting) {
-                    webSocketRepository.connect(url)
+                    webSocketRepository.connect(url, token)
                 }
             }
             delay(500)
         }
 
+        if (webSocketRepository.connectionState.value is WebSocketState.Connecting) {
+            Log.w("LocationService", "WebSocket remained Connecting for 12 seconds; resetting it for retry")
+            webSocketRepository.disconnect()
+        }
         return false
     }
 }

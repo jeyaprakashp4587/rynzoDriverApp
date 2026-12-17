@@ -18,5 +18,5 @@ sealed interface WebSocketState {
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
     data object Connected : WebSocketState
 // Data model: `Error` automatically provides `toString`, `copy`, equality, and hash behavior for these immutable constructor properties.
-    data class Error(val throwable: Throwable) : WebSocketState
+    data class Error(val throwable: Throwable, val responseCode: Int? = null) : WebSocketState
 }

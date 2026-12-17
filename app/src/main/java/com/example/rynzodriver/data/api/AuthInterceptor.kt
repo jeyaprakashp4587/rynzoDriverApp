@@ -35,8 +35,8 @@ class AuthInterceptor @Inject constructor(
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
         val request = chain.request().newBuilder().apply {
 // `if` guard: the following block executes only while `!token.isNullOrEmpty()` evaluates to `true`; a false result skips it.
-            if (!token.isNullOrEmpty()) {
-                addHeader("Authorization", "Bearer $token")
+            if (!token.isNullOrEmpty() && chain.request().header("Authorization").isNullOrEmpty()) {
+                header("Authorization", "Bearer $token")
             }
         }.build()
 // `return` control: execution leaves this function immediately; a labeled return can leave a lambda instead.

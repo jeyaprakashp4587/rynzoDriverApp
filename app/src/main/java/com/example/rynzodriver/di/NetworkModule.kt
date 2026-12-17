@@ -57,6 +57,7 @@ object NetworkModule {
     fun provideLoggingInterceptor(): HttpLoggingInterceptor {
 // `return` control: execution leaves this function immediately; a labeled return can leave a lambda instead.
         return HttpLoggingInterceptor().apply {
+            redactHeader("Authorization")
             level = HttpLoggingInterceptor.Level.BODY
         }
     }

@@ -39,6 +39,8 @@ class WebSocketManager @Inject constructor(
 ) {
 // Mutable property: `var` permits reassignment. Any observer is responsible for reacting if this value changes.
     private var webSocket: WebSocket? = null
+    @Volatile
+    private var connectionGeneration = 0L
 
 // Reactive state: this value owns a latest StateFlow value and emits updates to active collectors.
 // Mutable observable state: `MutableStateFlow` owns the latest value and emits updates to collectors.
@@ -56,56 +58,8 @@ class WebSocketManager @Inject constructor(
 
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
-    private val listener = object : WebSocketListener() {
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Function `onOpen`: normal synchronous execution is used unless the body starts a coroutine itself; `override` replaces an implementation defined by a parent class/interface.
-        override fun onOpen(webSocket: WebSocket, response: Response) {
-            Log.d("WebSocketManager", "WebSocket Connected")
-            _connectionState.value = WebSocketState.Connected
-        }
-
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Function `onMessage`: normal synchronous execution is used unless the body starts a coroutine itself; `override` replaces an implementation defined by a parent class/interface.
-        override fun onMessage(webSocket: WebSocket, text: String) {
-            Log.d("WebSocketManager", "Message received: $text")
-            _incomingMessages.tryEmit(text)
-        }
-
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Function `onMessage`: normal synchronous execution is used unless the body starts a coroutine itself; `override` replaces an implementation defined by a parent class/interface.
-        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
-            val text = bytes.utf8()
-            Log.d("WebSocketManager", "Byte message received: $text")
-            _incomingMessages.tryEmit(text)
-        }
-
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Function `onClosing`: normal synchronous execution is used unless the body starts a coroutine itself; `override` replaces an implementation defined by a parent class/interface.
-        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-            Log.d("WebSocketManager", "WebSocket Closing: $reason ($code)")
-            webSocket.close(1000, null)
-            _connectionState.value = WebSocketState.Disconnected
-        }
-
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Function `onClosed`: normal synchronous execution is used unless the body starts a coroutine itself; `override` replaces an implementation defined by a parent class/interface.
-        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            Log.d("WebSocketManager", "WebSocket Closed: $reason ($code)")
-            _connectionState.value = WebSocketState.Disconnected
-        }
-
-// Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
-// Function `onFailure`: normal synchronous execution is used unless the body starts a coroutine itself; `override` replaces an implementation defined by a parent class/interface.
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            Log.e("WebSocketManager", "WebSocket Error", t)
-            _connectionState.value = WebSocketState.Error(t)
-        }
-    }
-
 // Function `connect`: normal synchronous execution is used unless the body starts a coroutine itself.
-    fun connect(url: String) {
+    fun connect(url: String, token: String? = null) {
 // `if` guard: the following block executes only while `_connectionState.value is WebSocketState.Connected || _connectionState.value is WebSocketState.Connecting` evaluates to `true`; a false result skips it.
         if (_connectionState.value is WebSocketState.Connected || _connectionState.value is WebSocketState.Connecting) {
 // `return` control: execution leaves this function immediately; a labeled return can leave a lambda instead.
@@ -114,8 +68,54 @@ class WebSocketManager @Inject constructor(
         _connectionState.value = WebSocketState.Connecting
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Read-only property: `val` binds the value once. Later reassignment of this property name is prevented by Kotlin.
-        val request = Request.Builder().url(url).build()
-        webSocket = okHttpClient.newWebSocket(request, listener)
+        val requestBuilder = Request.Builder().url(url)
+        if (!token.isNullOrBlank()) {
+            requestBuilder.header("Authorization", "Bearer $token")
+        }
+
+        val generation = ++connectionGeneration
+        val listener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (connectionGeneration != generation) return
+                Log.d("WebSocketManager", "WebSocket transport connected")
+                _connectionState.value = WebSocketState.Connected
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (connectionGeneration != generation) return
+                _incomingMessages.tryEmit(text)
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                if (connectionGeneration != generation) return
+                _incomingMessages.tryEmit(bytes.utf8())
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                if (connectionGeneration != generation) return
+                Log.d("WebSocketManager", "WebSocket closing: $reason ($code)")
+                webSocket.close(1000, null)
+                _connectionState.value = WebSocketState.Disconnected
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (connectionGeneration != generation) return
+                Log.d("WebSocketManager", "WebSocket closed: $reason ($code)")
+                _connectionState.value = WebSocketState.Disconnected
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (connectionGeneration != generation) return
+                val responseCode = response?.code
+                Log.e(
+                    "WebSocketManager",
+                    "WebSocket connection failed${responseCode?.let { " with HTTP $it" } ?: ""}: ${t.message}",
+                    t
+                )
+                _connectionState.value = WebSocketState.Error(t, responseCode)
+            }
+        }
+        webSocket = okHttpClient.newWebSocket(requestBuilder.build(), listener)
     }
 
 // Function `sendMessage`: normal synchronous execution is used unless the body starts a coroutine itself.
@@ -127,6 +127,7 @@ class WebSocketManager @Inject constructor(
 
 // Function `disconnect`: normal synchronous execution is used unless the body starts a coroutine itself.
     fun disconnect() {
+        connectionGeneration++
         webSocket?.close(1000, "Client disconnected")
         webSocket = null
         _connectionState.value = WebSocketState.Disconnected

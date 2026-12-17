@@ -33,8 +33,8 @@ class WebSocketRepositoryImpl @Inject constructor(
 
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
 // Function `connect`: normal synchronous execution is used unless the body starts a coroutine itself; `override` replaces an implementation defined by a parent class/interface.
-    override fun connect(url: String) {
-        webSocketManager.connect(url)
+    override fun connect(url: String, token: String?) {
+        webSocketManager.connect(url, token)
     }
 
 // Delegation: `by` forwards property get/set behavior to the object on the right instead of storing the value directly here.
