@@ -67,6 +67,8 @@ class LocationService : Service() {
     private var socketAuthenticated = false
     @Volatile
     private var tripJoined = false
+    @Volatile
+    private var rejectedTripId: String? = null
 
 // Constructor injection: Hilt supplies dependencies when it constructs this declaration.
     @Inject
@@ -123,6 +125,7 @@ class LocationService : Service() {
         dataStoreManager.activeTripId
             .onEach { tripId ->
                 if (!tripId.isNullOrBlank()) {
+                    if (tripId != activeTripId) rejectedTripId = null
                     activeTripId = tripId
                     if (webSocketRepository.connectionState.value is WebSocketState.Connected && socketAuthenticated && !tripJoined) {
                         webSocketRepository.sendMessage("""{"type":"joinTrip","tripId":"$tripId"}""")
@@ -175,6 +178,7 @@ class LocationService : Service() {
 // `if` guard: the following block executes only while `tripId.isNullOrBlank()` evaluates to `true`; a false result skips it.
 // Validation: `isNullOrBlank()` is true for null, an empty string, or a string containing only whitespace.
         if (!tripId.isNullOrBlank()) {
+            if (tripId != activeTripId) rejectedTripId = null
             activeTripId = tripId
         }
 
@@ -288,9 +292,23 @@ class LocationService : Service() {
             .onEach { message ->
                 val serverEvent = runCatching { JsonParser.parseString(message).asJsonObject }.getOrNull()
                 val event = serverEvent?.get("event")?.takeUnless { it.isJsonNull }?.asString
-                val errorCode = serverEvent?.getAsJsonObject("data")
-                    ?.get("code")?.takeUnless { it.isJsonNull }?.asString
+                val eventData = serverEvent?.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
+                val errorCode = eventData?.get("code")?.takeUnless { it.isJsonNull }?.asString
+                val errorMessage = eventData?.get("message")?.takeUnless { it.isJsonNull }?.asString
                 Log.d("LocationService", "WebSocket incoming event: ${event ?: "unparsed"}")
+                if (event == "error") {
+                    Log.e(
+                        "LocationService",
+                        "Rust WebSocket error code=${errorCode ?: "unknown"}: ${errorMessage ?: message}"
+                    )
+                    if (errorCode == "AUTH_UNAUTHORIZED" && activeTripId != null) {
+                        rejectedTripId = activeTripId
+                        Log.e(
+                            "LocationService",
+                            "Trip ${activeTripId} was rejected by Rust; pausing retries until the active trip changes"
+                        )
+                    }
+                }
                 if (event == "connected") {
                     socketAuthenticated = true
                     Log.i("LocationService", "Rust WebSocket authenticated")
@@ -303,6 +321,7 @@ class LocationService : Service() {
                 }
                 if (event == "tripJoined") {
                     tripJoined = true
+                    rejectedTripId = null
                     Log.i("LocationService", "Rust trip room joined")
                 }
                 if (event == "tripLeft") {
@@ -452,6 +471,7 @@ class LocationService : Service() {
 
     private suspend fun ensureSocketReadyAndJoined(): Boolean {
         val tripId = activeTripId
+        if (!tripId.isNullOrBlank() && rejectedTripId == tripId) return false
         val token = dataStoreManager.accessToken.first()
         if (token.isNullOrBlank()) return false
 
@@ -460,6 +480,7 @@ class LocationService : Service() {
         socketUrl = url
 
         repeat(24) {
+            if (!tripId.isNullOrBlank() && rejectedTripId == tripId) return false
             val state = webSocketRepository.connectionState.value
             val needsTripJoin = !tripId.isNullOrBlank()
             if (state is WebSocketState.Connected && socketAuthenticated && (!needsTripJoin || tripJoined)) {
